@@ -5,3 +5,16 @@
   RewriteRule ^(?:client|tests|node_modules|output|database|scripts|\.playwright-cli)(?:/|$) - [F]
   RewriteRule ^api/(?:config(?:\.(?:local|example))?|db)\.php$ - [F]
 </IfModule>
+
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+<IfModule mod_headers.c>
+  <Files "sw.js">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </Files>
+  <Files "manifest.webmanifest">
+    Header set Cache-Control "no-cache"
+  </Files>
+</IfModule>

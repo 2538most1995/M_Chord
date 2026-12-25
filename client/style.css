@@ -551,6 +551,9 @@ kbd {
   color: var(--muted);
   font-size: 14px;
 }
+.bottom button {
+  flex-wrap: wrap;
+}
 .bottom button:hover {
   color: var(--accent);
 }
@@ -561,6 +564,38 @@ kbd {
   border-radius: 999px;
   background: #def6ee;
   color: #13725b;
+}
+.db-badge.offline {
+  background: #fff3d6;
+  color: #9a5a00;
+}
+.db-badge.ready-offline {
+  background: #e5f1ff;
+  color: #1b5eb8;
+}
+[data-theme="dark"] .db-badge {
+  background: #17372d;
+  color: #7ee3c3;
+}
+[data-theme="dark"] .db-badge.offline {
+  background: #3a2d14;
+  color: #f5c469;
+}
+[data-theme="dark"] .db-badge.ready-offline {
+  background: #1d2d44;
+  color: #8fc1ff;
+}
+.offline-box {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--tint);
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+.offline-box span {
+  color: var(--muted);
 }
 [data-theme="dark"] .db-badge {
   background: #173a30;

@@ -14,6 +14,7 @@ import { initial, order, validLink, titleFromUrl } from "../client/library.ts";
 import { sheets as transcribedSheets } from "../client/sheets.ts";
 import { progressions } from "../client/progressions.ts";
 import { parseLibrary, defaults } from "../client/storage.ts";
+import { enqueueOp } from "../client/offline.ts";
 test("set lists preserve order, singer and instructed key", () => {
   assert.deepEqual(
     order.map((set) => set.length),
@@ -237,4 +238,35 @@ test("old collections receive sheets once without replacing edits, favorites or 
   assert.deepEqual(upgraded.favorites, old.favorites);
   upgraded.songs[1].chart = "";
   assert.equal(parseLibrary(JSON.stringify(upgraded)).songs[1].chart, "");
+});
+test("offline sync queue coalesces repeated updates and supersedes on delete or replace_all", () => {
+  let q = [];
+  q = enqueueOp(q, { action: "set_target", payload: { id: "1", key: "B" } });
+  q = enqueueOp(q, { action: "set_target", payload: { id: "1", key: "C" } });
+  q = enqueueOp(q, {
+    action: "toggle_favorite",
+    payload: { id: "1", liked: true },
+  });
+  q = enqueueOp(q, { action: "set_target", payload: { id: "2", key: "F" } });
+  assert.equal(q.length, 3);
+  assert.deepEqual(q[0], {
+    action: "set_target",
+    payload: { id: "1", key: "C" },
+  });
+  assert.deepEqual(q[1], {
+    action: "toggle_favorite",
+    payload: { id: "1", liked: true },
+  });
+
+  // Deleting song 1 clears earlier ops for song 1 while keeping song 2 intact.
+  q = enqueueOp(q, { action: "delete_song", payload: { id: "1" } });
+  assert.deepEqual(
+    q.map((x) => `${x.action}:${x.payload.id}`),
+    ["set_target:2", "delete_song:1"],
+  );
+
+  // replace_all supersedes the entire queue.
+  q = enqueueOp(q, { action: "replace_all", payload: defaults });
+  assert.equal(q.length, 1);
+  assert.equal(q[0].action, "replace_all");
 });

@@ -1,5 +1,6 @@
 import { type Song } from "./library";
 import { type Collection, parseLibrary } from "./storage";
+import { type PendingOp } from "./offline";
 
 const endpoint = "./api/index.php";
 
@@ -17,6 +18,19 @@ async function post(action: string, payload: unknown): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export const sendApiAction = (action: PendingOp["action"], payload: unknown) =>
+  post(action, payload);
+
+export async function flushPendingOps(
+  ops: PendingOp[],
+): Promise<{ ok: boolean; remaining: PendingOp[] }> {
+  for (let i = 0; i < ops.length; i++) {
+    const ok = await post(ops[i].action, ops[i].payload);
+    if (!ok) return { ok: false, remaining: ops.slice(i) };
+  }
+  return { ok: true, remaining: [] };
 }
 
 export async function loadRemote(): Promise<Collection | null> {

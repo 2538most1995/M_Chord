@@ -1,0 +1,25 @@
+{
+  "name": "MChord | คลังคอร์ดเพลง",
+  "short_name": "MChord",
+  "description": "คลังคอร์ดเพลงภาษาไทย ปรับคีย์และใช้งานแบบออฟไลน์ได้",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f8fa",
+  "theme_color": "#eb571f",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

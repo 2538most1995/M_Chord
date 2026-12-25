@@ -41,14 +41,20 @@ import {
   storeKey,
 } from "./storage";
 import {
-  apiDeleteSong,
-  apiMarkRecent,
   apiReplaceAll,
-  apiSaveSong,
-  apiSetTarget,
-  apiToggleFavorite,
+  flushPendingOps,
   loadRemote,
+  sendApiAction,
 } from "./api";
+import {
+  type PendingOp,
+  enqueueOp,
+  hasKnownBackend,
+  markBackendKnown,
+  readPendingOps,
+  registerServiceWorker,
+  writePendingOps,
+} from "./offline";
 import {
   Cover,
   Singer,
@@ -85,9 +91,16 @@ function restore() {
 function App() {
   const [loaded] = useState(restore);
   const [data, update] = useState<Collection>(loaded || defaults);
-  const [dbMode, setDbMode] = useState<"checking" | "mysql" | "local">(
-    "checking",
-  );
+  const [dbMode, setDbMode] = useState<
+    "checking" | "mysql" | "offline" | "local"
+  >("checking");
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [pending, setPending] = useState<PendingOp[]>(readPendingOps);
+  const [syncing, setSyncing] = useState(false);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const syncingRef = useRef(false);
   const [warning, warn] = useState(
     loaded ? "" : "เปิดข้อมูลเดิมไม่ได้ กรุณานำเข้าไฟล์สำรอง",
   );
@@ -143,18 +156,39 @@ function App() {
   const ids = queue.length ? queue : list.map((s) => s.id);
   const index = ids.indexOf(id);
 
-  useEffect(() => {
-    let active = true;
-    loadRemote().then(async (remote) => {
-      if (!active) return;
+  function updatePending(next: PendingOp[]) {
+    pendingRef.current = next;
+    setPending(next);
+    writePendingOps(next);
+  }
+
+  async function connectAndSync() {
+    if (syncingRef.current) return;
+    if (!navigator.onLine) {
+      setDbMode(hasKnownBackend() ? "offline" : "local");
+      return;
+    }
+    syncingRef.current = true;
+    setSyncing(true);
+    try {
+      const queued = pendingRef.current;
+      if (queued.length) {
+        const result = await flushPendingOps(queued);
+        updatePending(result.remaining);
+        if (!result.ok) {
+          setDbMode(hasKnownBackend() ? "offline" : "local");
+          return;
+        }
+      }
+      const remote = await loadRemote();
       if (!remote) {
-        setDbMode("local");
+        setDbMode(hasKnownBackend() ? "offline" : "local");
         return;
       }
+      markBackendKnown();
       if (!remote.songs.length) {
         const seed = loaded || defaults;
         await apiReplaceAll(seed);
-        if (!active) return;
         setDbMode("mysql");
         return;
       }
@@ -164,9 +198,30 @@ function App() {
       try {
         localStorage.setItem(storeKey, JSON.stringify(remote));
       } catch {}
-    });
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (import.meta.env.PROD) {
+      registerServiceWorker(() => setOfflineReady(true));
+    }
+    connectAndSync();
+    const handleOnline = () => {
+      setOnline(true);
+      connectAndSync();
+    };
+    const handleOffline = () => {
+      setOnline(false);
+      setDbMode(hasKnownBackend() ? "offline" : "local");
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     return () => {
-      active = false;
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     };
   }, []);
   useEffect(() => {
@@ -214,10 +269,18 @@ function App() {
       warn("บันทึกลงอุปกรณ์ไม่ได้ กรุณาสำรองข้อมูลก่อนปิดหน้านี้");
     }
   }
-  function syncRemote(task: Promise<boolean>) {
-    if (dbMode !== "mysql") return;
-    task.then((ok) => {
-      if (!ok) warn("บันทึกไปฐานข้อมูล MySQL ไม่สำเร็จ ข้อมูลถูกเก็บชั่วคราวในเบราว์เซอร์นี้");
+  function syncOp(op: PendingOp) {
+    if (dbMode === "local" && !hasKnownBackend()) return;
+    if (!navigator.onLine || dbMode !== "mysql" || pendingRef.current.length) {
+      updatePending(enqueueOp(pendingRef.current, op));
+      if (dbMode === "mysql") setDbMode("offline");
+      return;
+    }
+    sendApiAction(op.action, op.payload).then((ok) => {
+      if (!ok) {
+        updatePending(enqueueOp(pendingRef.current, op));
+        setDbMode("offline");
+      }
     });
   }
   function favorite(id: string) {
@@ -226,7 +289,7 @@ function App() {
       ...data,
       favorites: liked ? [id, ...favorites] : favorites.filter((n) => n !== id),
     });
-    syncRemote(apiToggleFavorite(id, liked));
+    syncOp({ action: "toggle_favorite", payload: { id, liked } });
   }
   function reset() {
     choose(-1);
@@ -253,7 +316,7 @@ function App() {
       ...collection,
       recent: [id, ...collection.recent.filter((n) => n !== id)],
     });
-    syncRemote(apiMarkRecent(id));
+    syncOp({ action: "mark_recent", payload: { id } });
     window.scrollTo(0, 0);
   }
   function back() {
@@ -284,7 +347,7 @@ function App() {
         next.songs.map((s) => s.id),
       );
     }
-    syncRemote(apiSaveSong(song));
+    syncOp({ action: "save_song", payload: { song } });
   }
   function remove() {
     if (!editor) return;
@@ -298,7 +361,7 @@ function App() {
       favorites: favorites.filter(keep),
       targets: next,
     });
-    syncRemote(apiDeleteSong(removedId));
+    syncOp({ action: "delete_song", payload: { id: removedId } });
     edit(null);
     if (selected) back();
   }
@@ -386,7 +449,7 @@ function App() {
             if (storedKey) nextTargets[id] = storedKey;
             else delete nextTargets[id];
             commit({ ...data, targets: nextTargets });
-            syncRemote(apiSetTarget(id, storedKey));
+            syncOp({ action: "set_target", payload: { id, key: storedKey } });
           }}
           edit={() => edit(selected)}
           back={back}
@@ -596,8 +659,17 @@ function App() {
         <button onClick={() => openSettings(true)}>
           <FolderSimpleIcon />
           จัดการข้อมูลและสำรองเพลง
-          {dbMode === "mysql" && (
+          {!online || dbMode === "offline" ? (
+            <span className="db-badge offline">
+              {pending.length
+                ? `โหมดออฟไลน์ · รอซิงก์ ${pending.length}`
+                : "โหมดออฟไลน์"}
+            </span>
+          ) : dbMode === "mysql" ? (
             <span className="db-badge">MySQL เชื่อมต่อแล้ว</span>
+          ) : null}
+          {offlineReady && online && dbMode !== "offline" && (
+            <span className="db-badge ready-offline">พร้อมใช้ออฟไลน์</span>
           )}
         </button>
       </footer>
@@ -634,7 +706,7 @@ function App() {
                   className="btn primary"
                   onClick={() => {
                     commit(imported, true);
-                    syncRemote(apiReplaceAll(imported));
+                    syncOp({ action: "replace_all", payload: imported });
                     prepare(undefined);
                     openSettings(false);
                     changePage(0);
@@ -647,10 +719,35 @@ function App() {
           ) : (
             <>
               <p>
-                {dbMode === "mysql"
-                  ? "คลังเพลงเชื่อมต่อกับฐานข้อมูล MySQL แล้ว ทุกการแก้ไข คีย์เพลง และเพลงโปรดจะซิงก์ร่วมกันทุกอุปกรณ์ สามารถดาวน์โหลดหรือนำเข้าไฟล์สำรอง JSON ได้จากเมนูนี้"
-                  : "คลังเพลงบันทึกในเบราว์เซอร์นี้ หากต้องการย้ายไปมือถือหรือ iPad ให้ดาวน์โหลดไฟล์สำรองแล้วเปิดไฟล์ผ่านเมนูนี้บนอุปกรณ์นั้น"}
+                {!online || dbMode === "offline"
+                  ? "ขณะนี้อยู่ในโหมดออฟไลน์ สามารถอ่านคอร์ด ปรับคีย์ และแก้ไขเพลงได้ตามปกติ เมื่อกลับมามีเน็ตระบบจะซิงก์ข้อมูลกลับเข้า MySQL ให้อัตโนมัติ"
+                  : dbMode === "mysql"
+                    ? "คลังเพลงเชื่อมต่อกับฐานข้อมูล MySQL แล้ว ทุกการแก้ไข คีย์เพลง และเพลงโปรดจะซิงก์ร่วมกันทุกอุปกรณ์ สามารถดาวน์โหลดหรือนำเข้าไฟล์สำรอง JSON ได้จากเมนูนี้"
+                    : "คลังเพลงบันทึกในเบราว์เซอร์นี้ หากต้องการย้ายไปมือถือหรือ iPad ให้ดาวน์โหลดไฟล์สำรองแล้วเปิดไฟล์ผ่านเมนูนี้บนอุปกรณ์นั้น"}
               </p>
+              <div className="offline-box">
+                <strong>
+                  {offlineReady
+                    ? "พร้อมเปิดดูแม้ไม่มีเน็ต (PWA)"
+                    : "การเปิดใช้งานแบบไม่มีเน็ต (PWA)"}
+                </strong>
+                <span>
+                  {offlineReady
+                    ? "แคชตัวเว็บและคอร์ดเพลงไว้ในเครื่องนี้แล้ว กด “เพิ่มไปยังหน้าจอโฮม” บน Safari / Chrome เพื่อเปิดเหมือนแอปได้เลย"
+                    : "เมื่อเปิดผ่าน https:// หรือ localhost ตัวเว็บจะแคชไฟล์อัตโนมัติเพื่อเปิดดูได้แม้ไม่มีอินเทอร์เน็ต"}
+                </span>
+              </div>
+              {pending.length > 0 && (
+                <button
+                  className="btn primary"
+                  disabled={!online || syncing}
+                  onClick={() => connectAndSync()}
+                >
+                  {syncing
+                    ? "กำลังซิงก์..."
+                    : `ซิงก์รายการที่แก้ไว้ออฟไลน์ (${pending.length})`}
+                </button>
+              )}
               <button className="btn" onClick={() => backup(data)}>
                 <DownloadSimpleIcon />
                 ดาวน์โหลดไฟล์สำรอง
