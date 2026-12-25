@@ -27,6 +27,8 @@ test("set lists preserve order, singer and instructed key", () => {
   );
   assert.equal(initial[23].singer, "เดือน");
   assert.equal(initial[23].key, "D");
+  assert.equal(initial.filter((s) => s.singer === "ยิม").length, 12);
+  assert.equal(initial.filter((s) => s.singer === "ยิ้ม").length, 0);
 });
 test("move chord roots and bass, keep chord quality and preserve original spelling at reset", () => {
   assert.equal(transpose("C/G", 2), "D/A");

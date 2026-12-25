@@ -111,7 +111,7 @@ function App() {
   const selected = songs.find((s) => s.id === id);
   const singers = Array.from(
     new Set([
-      "ยิ้ม",
+      "ยิม",
       "ดรีม",
       "เดือน",
       ...songs.map((s) => s.singer).filter(Boolean),

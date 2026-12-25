@@ -30,7 +30,7 @@ export function Cover({ index }: { index: number }) {
 }
 export function Singer({ name }: { name: string }) {
   return name ? (
-    <span className={"singer color" + ["ยิ้ม", "ดรีม", "เดือน"].indexOf(name)}>
+    <span className={"singer color" + ["ยิม", "ดรีม", "เดือน"].indexOf(name)}>
       <MicrophoneStageIcon size={15} weight="bold" />
       {name}
     </span>
