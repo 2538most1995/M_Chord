@@ -1,0 +1,7 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^\.git(?:/|$) - [F]
+  RewriteRule ^\.env(?:\..+)?$ - [F]
+  RewriteRule ^(?:client|tests|node_modules|output|database|scripts|\.playwright-cli)(?:/|$) - [F]
+  RewriteRule ^api/(?:config(?:\.(?:local|example))?|db)\.php$ - [F]
+</IfModule>

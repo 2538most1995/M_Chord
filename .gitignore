@@ -1,0 +1,7 @@
+node_modules
+.playwright-cli
+output/
+.DS_Store
+api/config.local.php
+.env
+.env.local
