@@ -29,6 +29,15 @@ test("set lists preserve order, singer and instructed key", () => {
   assert.equal(initial[23].key, "D");
   assert.equal(initial.filter((s) => s.singer === "ยิม").length, 12);
   assert.equal(initial.filter((s) => s.singer === "ยิ้ม").length, 0);
+  assert.equal(initial.filter((s) => s.singer === "นิติ").length, 30);
+  assert.equal(initial.find((s) => s.id === "5").singer, "ดรีม");
+  assert.equal(initial.find((s) => s.id === "26").singer, "ยิม");
+  assert.equal(initial.find((s) => s.id === "70").singer, "นิติ");
+  assert.equal(initial.find((s) => s.id === "71").singer, "นิติ");
+  assert.equal(initial.find((s) => s.id === "100").singer, "นิติ");
+  for (const id of ["63", "101", "102", "103"]) {
+    assert.equal(initial.find((s) => s.id === id).singer, "");
+  }
 });
 test("move chord roots and bass, keep chord quality and preserve original spelling at reset", () => {
   assert.equal(transpose("C/G", 2), "D/A");

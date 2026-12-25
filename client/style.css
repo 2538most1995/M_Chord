@@ -519,6 +519,10 @@ kbd {
   background: #def6ee;
   color: #13725b;
 }
+.color3 {
+  background: #e5f1ff;
+  color: #1b5eb8;
+}
 .key,
 .ready {
   color: var(--accent);

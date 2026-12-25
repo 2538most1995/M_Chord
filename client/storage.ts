@@ -64,6 +64,7 @@ export function parseLibrary(raw: string): Collection {
     if (song.singer === "ยิ้ม") song.singer = "ยิม";
     const seed = catalog.get(song.id);
     if (!seed || seed.title !== song.title) continue;
+    if (!song.singer && seed.singer) song.singer = seed.singer;
     const isAutoProgression =
       Boolean(sheets[song.title]) &&
       Boolean(progressions[song.title]) &&

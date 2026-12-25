@@ -114,6 +114,7 @@ function App() {
       "ยิม",
       "ดรีม",
       "เดือน",
+      "นิติ",
       ...songs.map((s) => s.singer).filter(Boolean),
     ]),
   );
